@@ -260,7 +260,7 @@
                             <span id="t2-next-day-tag" class="hidden px-2 py-0.5 rounded-md bg-white/20 text-xs font-bold">隔日</span>
                         </div>
                         <p id="t2-result-desc" class="text-xs sm:text-sm text-blue-100 mt-1.5">
-                            已包含正常工時 9h15m 與晚間用餐 20m
+                            已包含正常工時 與晚間用餐 20m
                         </p>
                     </div>
 
@@ -582,7 +582,7 @@
                 document.getElementById('t2-detail-ot-label').innerText = `(+${selectedTargetOtHours.toFixed(1)} 小時)`;
                 document.getElementById('t2-detail-ot-range').innerText = `${minutesToTimeStr(otStartMin)} ~ ${minutesToTimeStr(finalLeaveMin)}`;
 
-                resultDescEl.innerText = `含正常工時 9h15m + 晚間用餐 20m + 加班 ${selectedTargetOtHours.toFixed(1)}h`;
+                resultDescEl.innerText = `含正常工時 + 晚間用餐 20m + 加班 ${selectedTargetOtHours.toFixed(1)}h`;
             }
 
             currentCalculatedLeaveTime = minutesToTimeStr(finalLeaveMin);
