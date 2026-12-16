@@ -1,0 +1,752 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>彈性上下班與加班計算機</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Google Fonts: Noto Sans TC 與 JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- 引入 Font Awesome 圖示庫 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Noto Sans TC"', 'sans-serif'],
+                        mono: ['"JetBrains Mono"', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        .tabular-nums {
+            font-variant-numeric: tabular-nums;
+        }
+        /* 美化原生時間選擇器 */
+        input[type="time"]::-webkit-calendar-picker-indicator {
+            cursor: pointer;
+            opacity: 0.6;
+            transition: opacity 0.2s;
+        }
+        input[type="time"]::-webkit-calendar-picker-indicator:hover {
+            opacity: 1;
+        }
+        .dark input[type="time"]::-webkit-calendar-picker-indicator {
+            filter: invert(1);
+        }
+    </style>
+</head>
+<body class="bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 min-h-screen flex flex-col items-center py-6 px-3 sm:px-6 transition-colors duration-300 font-sans selection:bg-blue-600 selection:text-white">
+
+    <!-- 輕量提示訊息框 (取代 alert) -->
+    <div id="toast" class="fixed top-5 left-1/2 -translate-x-1/2 z-50 bg-slate-800 dark:bg-slate-700 text-white px-4 py-2.5 rounded-full shadow-lg text-sm font-medium flex items-center gap-2 opacity-0 pointer-events-none transition-all duration-300 transform -translate-y-2">
+        <i class="fa-solid fa-circle-check text-emerald-400"></i>
+        <span id="toast-msg">訊息提示</span>
+    </div>
+
+    <!-- 主容器 -->
+    <main class="w-full max-w-2xl space-y-5">
+        
+        <!-- 頂部標題卡片 -->
+        <header class="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 shadow-sm border border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
+            <div class="flex items-center gap-3.5">
+                <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white flex items-center justify-center shadow-md shadow-blue-500/25 shrink-0">
+                    <i class="fa-solid fa-business-time text-lg"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-white">彈性上下班與加班計算機</h1>
+                    <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">07:30–08:30 彈性制・含午休 9h15m・晚間用餐 20m</p>
+                </div>
+            </div>
+            <!-- 深淺色切換按鈕 -->
+            <button id="theme-toggle" title="切換深淺色主題" class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors shrink-0">
+                <i id="theme-icon" class="fa-solid fa-moon"></i>
+            </button>
+        </header>
+
+        <!-- 功能分頁切換器 (Tabs) -->
+        <div class="bg-slate-200/70 dark:bg-slate-900 p-1.5 rounded-2xl grid grid-cols-2 gap-1.5 border border-slate-200/80 dark:border-slate-800">
+            <button id="tab-btn-1" onclick="switchTab(1)" class="py-2.5 px-3 sm:px-4 rounded-xl text-sm sm:text-base font-bold transition-all flex items-center justify-center gap-2 bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-sm">
+                <i class="fa-solid fa-stopwatch"></i>
+                <span>計算加班時數</span>
+            </button>
+            <button id="tab-btn-2" onclick="switchTab(2)" class="py-2.5 px-3 sm:px-4 rounded-xl text-sm sm:text-base font-medium transition-all flex items-center justify-center gap-2 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200">
+                <i class="fa-solid fa-clock"></i>
+                <span>推算幾點下班</span>
+            </button>
+        </div>
+
+        <!-- ========================================== -->
+        <!-- 分頁（1）：計算加班時數                     -->
+        <!-- ========================================== -->
+        <section id="tab-panel-1" class="space-y-4">
+            <!-- 輸入區塊 -->
+            <div class="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 shadow-sm border border-slate-200/80 dark:border-slate-800 space-y-5">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                    <!-- 上班時間 -->
+                    <div class="space-y-2">
+                        <label for="t1-start" class="block text-sm font-semibold text-slate-700 dark:text-slate-300">
+                            <i class="fa-regular fa-sun text-amber-500 mr-1.5"></i>實際上班打卡
+                        </label>
+                        <input type="time" id="t1-start" value="08:00" class="w-full px-4 py-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 font-mono tabular-nums text-xl font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all">
+                        <!-- 快捷時間按鈕 -->
+                        <div class="flex items-center gap-1.5 pt-1">
+                            <span class="text-xs text-slate-400 mr-1">快捷：</span>
+                            <button type="button" onclick="setStartTime('t1-start', '07:30')" class="px-2.5 py-1 rounded-lg text-xs font-mono font-medium bg-slate-100 hover:bg-blue-50 text-slate-600 hover:text-blue-600 dark:bg-slate-800 dark:hover:bg-blue-900/40 dark:text-slate-300 dark:hover:text-blue-400 transition-colors">07:30</button>
+                            <button type="button" onclick="setStartTime('t1-start', '08:00')" class="px-2.5 py-1 rounded-lg text-xs font-mono font-medium bg-slate-100 hover:bg-blue-50 text-slate-600 hover:text-blue-600 dark:bg-slate-800 dark:hover:bg-blue-900/40 dark:text-slate-300 dark:hover:text-blue-400 transition-colors">08:00</button>
+                            <button type="button" onclick="setStartTime('t1-start', '08:30')" class="px-2.5 py-1 rounded-lg text-xs font-mono font-medium bg-slate-100 hover:bg-blue-50 text-slate-600 hover:text-blue-600 dark:bg-slate-800 dark:hover:bg-blue-900/40 dark:text-slate-300 dark:hover:text-blue-400 transition-colors">08:30</button>
+                        </div>
+                    </div>
+
+                    <!-- 實際下班時間 -->
+                    <div class="space-y-2">
+                        <label for="t1-end" class="block text-sm font-semibold text-slate-700 dark:text-slate-300">
+                            <i class="fa-regular fa-moon text-indigo-500 mr-1.5"></i>實際下班打卡
+                        </label>
+                        <input type="time" id="t1-end" value="19:35" class="w-full px-4 py-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 font-mono tabular-nums text-xl font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all">
+                        <div class="flex items-center justify-between pt-1">
+                            <span class="text-xs text-slate-400">支援當日或跨午夜下班</span>
+                            <button type="button" onclick="setNowTime('t1-end')" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-blue-50 hover:bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:hover:bg-blue-900/50 dark:text-blue-400 transition-colors">
+                                帶入現在時間
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 彈性上班時間狀態提示列 -->
+                <div id="t1-flex-notice" class="hidden rounded-xl p-3 text-xs sm:text-sm flex items-start gap-2.5"></div>
+            </div>
+
+            <!-- 結果顯示卡片 -->
+            <div class="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 shadow-sm border border-slate-200/80 dark:border-slate-800 space-y-5">
+                <!-- 核心大字結果 -->
+                <div class="bg-gradient-to-br from-blue-50 to-indigo-50/70 dark:from-slate-800/90 dark:to-slate-800/50 rounded-2xl p-5 border border-blue-100 dark:border-slate-700/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                        <span class="text-xs font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">可申報加班時數</span>
+                        <div id="t1-result-hours" class="font-mono tabular-nums text-3xl sm:text-4xl font-bold text-slate-900 dark:text-white mt-1">
+                            2.0 小時
+                        </div>
+                        <p id="t1-result-sub" class="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mt-1">
+                            實計加班 120 分鐘，符合 2 小時起跳門檻
+                        </p>
+                    </div>
+                    <div id="t1-badge" class="self-start sm:self-center px-3.5 py-1.5 rounded-full text-xs font-bold bg-blue-600 text-white shadow-sm">
+                        符合加班資格
+                    </div>
+                </div>
+
+                <!-- 貼心差幾分鐘提示 (若有) -->
+                <div id="t1-next-tier-tip" class="hidden bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 text-amber-800 dark:text-amber-300 rounded-2xl p-3.5 text-xs sm:text-sm flex items-center gap-2.5">
+                    <i class="fa-solid fa-lightbulb text-amber-500 text-base shrink-0"></i>
+                    <span id="t1-next-tier-text"></span>
+                </div>
+
+                <!-- 時間軸拆解明細 -->
+                <div class="space-y-3">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">時間軸拆解明細</h3>
+                    <div class="relative pl-6 border-l-2 border-slate-200 dark:border-slate-700 space-y-4 py-1">
+                        <!-- 節點 1 -->
+                        <div class="relative">
+                            <span class="absolute -left-[31px] top-1 w-3.5 h-3.5 rounded-full bg-slate-300 dark:bg-slate-600 ring-4 ring-white dark:ring-slate-900"></span>
+                            <div class="flex justify-between items-baseline">
+                                <span class="text-sm font-medium text-slate-600 dark:text-slate-300">起算上班時間</span>
+                                <span id="t1-detail-start" class="font-mono tabular-nums font-bold text-slate-800 dark:text-slate-100">08:00</span>
+                            </div>
+                        </div>
+                        <!-- 節點 2 -->
+                        <div class="relative">
+                            <span class="absolute -left-[31px] top-1 w-3.5 h-3.5 rounded-full bg-emerald-500 ring-4 ring-white dark:ring-slate-900"></span>
+                            <div class="flex justify-between items-baseline">
+                                <span class="text-sm font-medium text-slate-600 dark:text-slate-300">正常應下班時間 <span class="text-xs text-slate-400">(+9小時15分)</span></span>
+                                <span id="t1-detail-normal-end" class="font-mono tabular-nums font-bold text-emerald-600 dark:text-emerald-400">17:15</span>
+                            </div>
+                        </div>
+                        <!-- 節點 3 -->
+                        <div id="t1-detail-meal-row" class="relative">
+                            <span class="absolute -left-[31px] top-1 w-3.5 h-3.5 rounded-full bg-amber-400 ring-4 ring-white dark:ring-slate-900"></span>
+                            <div class="flex justify-between items-baseline">
+                                <span class="text-sm font-medium text-slate-600 dark:text-slate-300">晚間用餐扣除 <span class="text-xs text-slate-400">(20分鐘)</span></span>
+                                <span id="t1-detail-meal-range" class="font-mono tabular-nums font-semibold text-amber-600 dark:text-amber-400">17:15 ~ 17:35</span>
+                            </div>
+                        </div>
+                        <!-- 節點 4 -->
+                        <div class="relative">
+                            <span class="absolute -left-[31px] top-1 w-3.5 h-3.5 rounded-full bg-blue-600 ring-4 ring-white dark:ring-slate-900"></span>
+                            <div class="flex justify-between items-baseline">
+                                <span class="text-sm font-medium text-slate-600 dark:text-slate-300">實際可用加班時間</span>
+                                <span id="t1-detail-ot-mins" class="font-mono tabular-nums font-bold text-blue-600 dark:text-blue-400">120 分鐘 (17:35 ~ 19:35)</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================== -->
+        <!-- 分頁（2）：推算幾點下班                     -->
+        <!-- ========================================== -->
+        <section id="tab-panel-2" class="hidden space-y-4">
+            <!-- 輸入區塊 -->
+            <div class="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 shadow-sm border border-slate-200/80 dark:border-slate-800 space-y-5">
+                <!-- 上班時間 -->
+                <div class="space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <label for="t2-start" class="text-sm font-semibold text-slate-700 dark:text-slate-300">
+                            <i class="fa-regular fa-sun text-amber-500 mr-1.5"></i>今日上班時間
+                        </label>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-xs text-slate-400 mr-1">快捷：</span>
+                            <button type="button" onclick="setStartTime('t2-start', '07:30')" class="px-2.5 py-1 rounded-lg text-xs font-mono font-medium bg-slate-100 hover:bg-blue-50 text-slate-600 hover:text-blue-600 dark:bg-slate-800 dark:hover:bg-blue-900/40 dark:text-slate-300 dark:hover:text-blue-400 transition-colors">07:30</button>
+                            <button type="button" onclick="setStartTime('t2-start', '08:00')" class="px-2.5 py-1 rounded-lg text-xs font-mono font-medium bg-slate-100 hover:bg-blue-50 text-slate-600 hover:text-blue-600 dark:bg-slate-800 dark:hover:bg-blue-900/40 dark:text-slate-300 dark:hover:text-blue-400 transition-colors">08:00</button>
+                            <button type="button" onclick="setStartTime('t2-start', '08:30')" class="px-2.5 py-1 rounded-lg text-xs font-mono font-medium bg-slate-100 hover:bg-blue-50 text-slate-600 hover:text-blue-600 dark:bg-slate-800 dark:hover:bg-blue-900/40 dark:text-slate-300 dark:hover:text-blue-400 transition-colors">08:30</button>
+                        </div>
+                    </div>
+                    <input type="time" id="t2-start" value="07:30" class="w-full px-4 py-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 font-mono tabular-nums text-xl font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all">
+                </div>
+
+                <!-- 彈性上班時間狀態提示列 -->
+                <div id="t2-flex-notice" class="hidden rounded-xl p-3 text-xs sm:text-sm flex items-start gap-2.5"></div>
+
+                <!-- 預計加班時數按鈕組 -->
+                <div class="space-y-2.5">
+                    <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300">
+                        <i class="fa-solid fa-layer-group text-blue-500 mr-1.5"></i>選擇預計加班時數
+                    </label>
+                    <div id="ot-options-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                        <button type="button" data-ot="0" class="ot-option-btn p-3 rounded-2xl border text-left transition-all border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 hover:border-blue-400">
+                            <div class="font-mono font-bold text-base text-slate-800 dark:text-slate-100">0 小時</div>
+                            <div class="text-xs text-slate-500 dark:text-slate-400">正常下班 (免用餐)</div>
+                        </button>
+                        <button type="button" data-ot="2" class="ot-option-btn p-3 rounded-2xl border-2 text-left transition-all border-blue-600 bg-blue-50/80 dark:bg-blue-900/30">
+                            <div class="font-mono font-bold text-base text-blue-700 dark:text-blue-300">2.0 小時</div>
+                            <div class="text-xs text-blue-600/80 dark:text-blue-400">最低起跳門檻</div>
+                        </button>
+                        <button type="button" data-ot="2.5" class="ot-option-btn p-3 rounded-2xl border text-left transition-all border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 hover:border-blue-400">
+                            <div class="font-mono font-bold text-base text-slate-800 dark:text-slate-100">2.5 小時</div>
+                            <div class="text-xs text-slate-500 dark:text-slate-400">+2小時30分</div>
+                        </button>
+                        <button type="button" data-ot="3" class="ot-option-btn p-3 rounded-2xl border text-left transition-all border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 hover:border-blue-400">
+                            <div class="font-mono font-bold text-base text-slate-800 dark:text-slate-100">3.0 小時</div>
+                            <div class="text-xs text-slate-500 dark:text-slate-400">+3小時00分</div>
+                        </button>
+                        <button type="button" data-ot="3.5" class="ot-option-btn p-3 rounded-2xl border text-left transition-all border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 hover:border-blue-400">
+                            <div class="font-mono font-bold text-base text-slate-800 dark:text-slate-100">3.5 小時</div>
+                            <div class="text-xs text-slate-500 dark:text-slate-400">+3小時30分</div>
+                        </button>
+                        <button type="button" data-ot="4" class="ot-option-btn p-3 rounded-2xl border text-left transition-all border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 hover:border-blue-400">
+                            <div class="font-mono font-bold text-base text-slate-800 dark:text-slate-100">4.0 小時</div>
+                            <div class="text-xs text-slate-500 dark:text-slate-400">單日加班上限</div>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 結果顯示卡片 -->
+            <div class="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 shadow-sm border border-slate-200/80 dark:border-slate-800 space-y-5">
+                <!-- 核心大字結果 -->
+                <div class="bg-gradient-to-br from-blue-600 to-indigo-700 text-white rounded-2xl p-5 shadow-md shadow-blue-600/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                        <span class="text-xs font-bold uppercase tracking-wider text-blue-100">最早可下班打卡時間</span>
+                        <div class="flex items-baseline gap-2.5 mt-1">
+                            <span id="t2-result-time" class="font-mono tabular-nums text-4xl sm:text-5xl font-bold tracking-tight">19:05</span>
+                            <span id="t2-next-day-tag" class="hidden px-2 py-0.5 rounded-md bg-white/20 text-xs font-bold">隔日</span>
+                        </div>
+                        <p id="t2-result-desc" class="text-xs sm:text-sm text-blue-100 mt-1.5">
+                            已包含正常工時 9h15m 與晚間用餐 20m
+                        </p>
+                    </div>
+                    <button type="button" onclick="copyLeaveTime()" class="self-start sm:self-center px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 active:scale-95 text-white font-semibold text-sm backdrop-blur-sm transition-all flex items-center gap-2 border border-white/20">
+                        <i class="fa-regular fa-copy"></i>
+                        <span>複製時間</span>
+                    </button>
+                </div>
+
+                <!-- 時間軸拆解明細 -->
+                <div class="space-y-3">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">下班時間推算明細</h3>
+                    <div class="relative pl-6 border-l-2 border-slate-200 dark:border-slate-700 space-y-4 py-1">
+                        <!-- 節點 1 -->
+                        <div class="relative">
+                            <span class="absolute -left-[31px] top-1 w-3.5 h-3.5 rounded-full bg-slate-300 dark:bg-slate-600 ring-4 ring-white dark:ring-slate-900"></span>
+                            <div class="flex justify-between items-baseline">
+                                <span class="text-sm font-medium text-slate-600 dark:text-slate-300">起算上班時間</span>
+                                <span id="t2-detail-start" class="font-mono tabular-nums font-bold text-slate-800 dark:text-slate-100">07:30</span>
+                            </div>
+                        </div>
+                        <!-- 節點 2 -->
+                        <div class="relative">
+                            <span class="absolute -left-[31px] top-1 w-3.5 h-3.5 rounded-full bg-emerald-500 ring-4 ring-white dark:ring-slate-900"></span>
+                            <div class="flex justify-between items-baseline">
+                                <span class="text-sm font-medium text-slate-600 dark:text-slate-300">正常下班時間 <span class="text-xs text-slate-400">(+9小時15分)</span></span>
+                                <span id="t2-detail-normal-end" class="font-mono tabular-nums font-bold text-emerald-600 dark:text-emerald-400">16:45</span>
+                            </div>
+                        </div>
+                        <!-- 節點 3 -->
+                        <div id="t2-detail-meal-row" class="relative">
+                            <span class="absolute -left-[31px] top-1 w-3.5 h-3.5 rounded-full bg-amber-400 ring-4 ring-white dark:ring-slate-900"></span>
+                            <div class="flex justify-between items-baseline">
+                                <span class="text-sm font-medium text-slate-600 dark:text-slate-300">晚間用餐時間 <span class="text-xs text-slate-400">(+20分鐘)</span></span>
+                                <span id="t2-detail-meal-range" class="font-mono tabular-nums font-semibold text-amber-600 dark:text-amber-400">16:45 ~ 17:05</span>
+                            </div>
+                        </div>
+                        <!-- 節點 4 -->
+                        <div id="t2-detail-ot-row" class="relative">
+                            <span class="absolute -left-[31px] top-1 w-3.5 h-3.5 rounded-full bg-blue-600 ring-4 ring-white dark:ring-slate-900"></span>
+                            <div class="flex justify-between items-baseline">
+                                <span class="text-sm font-medium text-slate-600 dark:text-slate-300">預計加班時段 <span id="t2-detail-ot-label" class="text-xs text-slate-400">(+2.0 小時)</span></span>
+                                <span id="t2-detail-ot-range" class="font-mono tabular-nums font-bold text-blue-600 dark:text-blue-400">17:05 ~ 19:05</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 底部：公司計算規則速查表 (可收合) -->
+        <details class="group bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden">
+            <summary class="px-5 py-4 cursor-pointer list-none flex items-center justify-between text-sm font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
+                <div class="flex items-center gap-2">
+                    <i class="fa-solid fa-book-open text-blue-500"></i>
+                    <span>公司彈性工時與加班規則速查表</span>
+                </div>
+                <i class="fa-solid fa-chevron-down text-slate-400 text-xs transition-transform duration-200 group-open:rotate-180"></i>
+            </summary>
+            <div class="px-5 pb-5 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs sm:text-sm text-slate-600 dark:text-slate-400 space-y-2.5">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60">
+                        <div class="font-bold text-slate-800 dark:text-slate-200 mb-1">1. 彈性上下班區間</div>
+                        <p>上班彈性為 <span class="font-mono font-semibold text-blue-600 dark:text-blue-400">07:30 ~ 08:30</span>。每日含午休需滿 <span class="font-mono font-semibold">9 小時 15 分</span>（555 分鐘）。早於 07:30 打卡依規定以 07:30 起算。</p>
+                    </div>
+                    <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60">
+                        <div class="font-bold text-slate-800 dark:text-slate-200 mb-1">2. 晚間用餐扣除</div>
+                        <p>凡進入加班時段，需先扣除 <span class="font-mono font-semibold text-amber-600 dark:text-amber-400">20 分鐘</span> 晚間用餐休息時間，之後才開始累計加班分鐘數。</p>
+                    </div>
+                    <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60">
+                        <div class="font-bold text-slate-800 dark:text-slate-200 mb-1">3. 加班門檻與計算單位</div>
+                        <p>加班需滿 <span class="font-mono font-semibold text-blue-600 dark:text-blue-400">2.0 小時</span>（120 分鐘）才起算；超過 2 小時後，以 <span class="font-mono font-semibold">0.5 小時</span>（30 分鐘）為單位無條件捨去計算。</p>
+                    </div>
+                    <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60">
+                        <div class="font-bold text-slate-800 dark:text-slate-200 mb-1">4. 單日加班上限</div>
+                        <p>單日加班最高採計 <span class="font-mono font-semibold text-rose-600 dark:text-rose-400">4.0 小時</span>（240 分鐘），超過部分不予計入。</p>
+                    </div>
+                </div>
+            </div>
+        </details>
+
+    </main>
+
+    <script>
+        /**
+         * 核心業務常數定義
+         */
+        const RULES = {
+            FLEX_START_MIN: 7 * 60 + 30,   // 07:30 -> 450 分鐘
+            FLEX_END_MIN: 8 * 60 + 30,     // 08:30 -> 510 分鐘
+            WORK_DURATION_MIN: 9 * 60 + 15,// 9小時15分 -> 555 分鐘
+            DINNER_BREAK_MIN: 20,          // 晚間用餐 20 分鐘
+            OT_MIN_THRESHOLD: 120,         // 加班起跳門檻 2.0 小時 (120 分鐘)
+            OT_STEP_MIN: 30,               // 加班計算單位 0.5 小時 (30 分鐘)
+            OT_MAX_CAP: 240                // 加班單日上限 4.0 小時 (240 分鐘)
+        };
+
+        let selectedTargetOtHours = 2; // 分頁2預設選擇 2.0 小時
+        let currentCalculatedLeaveTime = '19:05';
+
+        /**
+         * 工具函式：HH:MM 字串轉為當日總分鐘數
+         */
+        function timeStrToMinutes(timeStr) {
+            if (!timeStr) return 0;
+            const [h, m] = timeStr.split(':').map(Number);
+            return h * 60 + m;
+        }
+
+        /**
+         * 工具函式：總分鐘數轉為 HH:MM 字串 (支援超過 24 小時自動取餘數)
+         */
+        function minutesToTimeStr(totalMinutes) {
+            const normalized = ((totalMinutes % 1440) + 1440) % 1440;
+            const h = Math.floor(normalized / 60);
+            const m = normalized % 60;
+            return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+        }
+
+        /**
+         * 檢查彈性上班時間狀態並回傳有效起算分鐘數與提示訊息
+         */
+        function evaluateStartTime(rawStartMin) {
+            if (rawStartMin < RULES.FLEX_START_MIN) {
+                return {
+                    effectiveStartMin: RULES.FLEX_START_MIN,
+                    status: 'early',
+                    message: `您輸入 ${minutesToTimeStr(rawStartMin)}（早於 07:30 彈性區間），依規定統一以 07:30 起算正常下班時間。`
+                };
+            } else if (rawStartMin > RULES.FLEX_END_MIN) {
+                return {
+                    effectiveStartMin: rawStartMin,
+                    status: 'late',
+                    message: `您輸入 ${minutesToTimeStr(rawStartMin)}（晚於 08:30 彈性區間，可能涉及遲到或請假），仍按 +9小時15分 推算。`
+                };
+            }
+            return {
+                effectiveStartMin: rawStartMin,
+                status: 'normal',
+                message: ''
+            };
+        }
+
+        /**
+         * 更新彈性上班時間提示框 UI
+         */
+        function renderFlexNotice(elementId, evalResult) {
+            const el = document.getElementById(elementId);
+            if (evalResult.status === 'normal') {
+                el.classList.add('hidden');
+                return;
+            }
+            el.classList.remove('hidden');
+            if (evalResult.status === 'early') {
+                el.className = 'rounded-xl p-3 text-xs sm:text-sm flex items-start gap-2.5 bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border border-blue-200/70 dark:border-blue-800/60';
+                el.innerHTML = `<i class="fa-solid fa-circle-info mt-0.5 shrink-0"></i><span>${evalResult.message}</span>`;
+            } else {
+                el.className = 'rounded-xl p-3 text-xs sm:text-sm flex items-start gap-2.5 bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200/70 dark:border-rose-800/60';
+                el.innerHTML = `<i class="fa-solid fa-triangle-exclamation mt-0.5 shrink-0"></i><span>${evalResult.message}</span>`;
+            }
+        }
+
+        /**
+         * 分頁（1）核心計算邏輯：已知上下班時間 -> 計算加班時數
+         */
+        function calculateTab1() {
+            const startStr = document.getElementById('t1-start').value;
+            const endStr = document.getElementById('t1-end').value;
+            if (!startStr || !endStr) return;
+
+            const rawStartMin = timeStrToMinutes(startStr);
+            let rawEndMin = timeStrToMinutes(endStr);
+
+            // 若下班時間小於上班時間，視為跨午夜 (加 24 小時)
+            if (rawEndMin < rawStartMin) {
+                rawEndMin += 1440;
+            }
+
+            const startEval = evaluateStartTime(rawStartMin);
+            renderFlexNotice('t1-flex-notice', startEval);
+
+            const effectiveStart = startEval.effectiveStartMin;
+            const normalEndMin = effectiveStart + RULES.WORK_DURATION_MIN;
+            const otStartAfterMealMin = normalEndMin + RULES.DINNER_BREAK_MIN;
+
+            // 更新時間軸前兩項
+            document.getElementById('t1-detail-start').innerText = minutesToTimeStr(effectiveStart);
+            document.getElementById('t1-detail-normal-end').innerText = minutesToTimeStr(normalEndMin);
+            document.getElementById('t1-detail-meal-range').innerText = `${minutesToTimeStr(normalEndMin)} ~ ${minutesToTimeStr(otStartAfterMealMin)}`;
+
+            const resultHoursEl = document.getElementById('t1-result-hours');
+            const resultSubEl = document.getElementById('t1-result-sub');
+            const badgeEl = document.getElementById('t1-badge');
+            const nextTierTipEl = document.getElementById('t1-next-tier-tip');
+            const nextTierTextEl = document.getElementById('t1-next-tier-text');
+            const mealRowEl = document.getElementById('t1-detail-meal-row');
+            const otMinsEl = document.getElementById('t1-detail-ot-mins');
+
+            // 狀況 A：尚未達到正常下班時間
+            if (rawEndMin <= normalEndMin) {
+                const diff = normalEndMin - rawEndMin;
+                resultHoursEl.innerText = '0 小時';
+                resultSubEl.innerText = diff === 0 ? '準時正常下班，無加班時數' : `尚未滿正常工時（還差 ${diff} 分鐘）`;
+                badgeEl.innerText = '無加班';
+                badgeEl.className = 'self-start sm:self-center px-3.5 py-1.5 rounded-full text-xs font-bold bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300';
+                mealRowEl.classList.add('opacity-40');
+                otMinsEl.innerText = '0 分鐘';
+                nextTierTipEl.classList.add('hidden');
+                return;
+            }
+
+            mealRowEl.classList.remove('opacity-40');
+
+            // 狀況 B：超過正常下班時間，但還在 20 分鐘晚間用餐時間內
+            if (rawEndMin <= otStartAfterMealMin) {
+                const stayAfterNormal = rawEndMin - normalEndMin;
+                resultHoursEl.innerText = '0 小時';
+                resultSubEl.innerText = `下班後僅停留 ${stayAfterNormal} 分鐘（尚在 20 分鐘晚間用餐扣除區間內）`;
+                badgeEl.innerText = '未達門檻';
+                badgeEl.className = 'self-start sm:self-center px-3.5 py-1.5 rounded-full text-xs font-bold bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300';
+                otMinsEl.innerText = '0 分鐘 (用餐時間不計)';
+                
+                // 提示距離 2 小時起跳還差幾分鐘
+                const minNeededFor2H = (otStartAfterMealMin + RULES.OT_MIN_THRESHOLD) - rawEndMin;
+                const target2HTime = minutesToTimeStr(otStartAfterMealMin + RULES.OT_MIN_THRESHOLD);
+                nextTierTipEl.classList.remove('hidden');
+                nextTierTextEl.innerHTML = `距離 <strong>2.0 小時</strong> 加班起跳門檻還差 <strong class="font-mono">${minNeededFor2H}</strong> 分鐘（待至 <strong class="font-mono">${target2HTime}</strong> 即可申報）。`;
+                return;
+            }
+
+            // 狀況 C：已扣除 20 分鐘用餐，計算實際可用加班分鐘數
+            const actualOtMins = rawEndMin - otStartAfterMealMin;
+            otMinsEl.innerText = `${actualOtMins} 分鐘 (${minutesToTimeStr(otStartAfterMealMin)} ~ ${minutesToTimeStr(rawEndMin)})`;
+
+            // 未滿 2 小時 (120 分鐘)
+            if (actualOtMins < RULES.OT_MIN_THRESHOLD) {
+                const shortMins = RULES.OT_MIN_THRESHOLD - actualOtMins;
+                const target2HTime = minutesToTimeStr(otStartAfterMealMin + RULES.OT_MIN_THRESHOLD);
+                resultHoursEl.innerText = '0 小時';
+                resultSubEl.innerText = `實際加班 ${actualOtMins} 分鐘，未達 2 小時（120 分鐘）起跳門檻`;
+                badgeEl.innerText = '未達 2 小時門檻';
+                badgeEl.className = 'self-start sm:self-center px-3.5 py-1.5 rounded-full text-xs font-bold bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300';
+                
+                nextTierTipEl.classList.remove('hidden');
+                nextTierTextEl.innerHTML = `再待 <strong class="font-mono">${shortMins}</strong> 分鐘（至 <strong class="font-mono">${target2HTime}</strong>）即可達到 <strong>2.0 小時</strong> 加班門檻！`;
+                return;
+            }
+
+            // 已達 2 小時門檻：計算無條件捨去至 30 分鐘單位，並套用 4 小時上限
+            const cappedOtMins = Math.min(actualOtMins, RULES.OT_MAX_CAP);
+            const halfHourUnits = Math.floor(cappedOtMins / RULES.OT_STEP_MIN);
+            const recognizedHours = (halfHourUnits * 0.5).toFixed(1);
+
+            resultHoursEl.innerText = `${recognizedHours} 小時`;
+
+            if (actualOtMins >= RULES.OT_MAX_CAP) {
+                const extraMins = actualOtMins - RULES.OT_MAX_CAP;
+                resultSubEl.innerText = extraMins > 0 
+                    ? `實計加班 ${actualOtMins} 分鐘，已達單日上限 4.0 小時（超出 ${extraMins} 分鐘不計）`
+                    : `實計加班 240 分鐘，已達單日加班最高上限`;
+                badgeEl.innerText = '已達單日上限';
+                badgeEl.className = 'self-start sm:self-center px-3.5 py-1.5 rounded-full text-xs font-bold bg-indigo-600 text-white';
+                nextTierTipEl.classList.add('hidden');
+            } else {
+                const remainderMins = actualOtMins % RULES.OT_STEP_MIN;
+                const nextTierHours = ((halfHourUnits + 1) * 0.5).toFixed(1);
+                const minsToNextTier = RULES.OT_STEP_MIN - remainderMins;
+                const nextTierTime = minutesToTimeStr(rawEndMin + minsToNextTier);
+
+                resultSubEl.innerText = remainderMins === 0
+                    ? `實計加班 ${actualOtMins} 分鐘，完整採計 ${recognizedHours} 小時`
+                    : `實計加班 ${actualOtMins} 分鐘，依半小時單位採計 ${recognizedHours} 小時（餘 ${remainderMins} 分捨去）`;
+                
+                badgeEl.innerText = '符合加班資格';
+                badgeEl.className = 'self-start sm:self-center px-3.5 py-1.5 rounded-full text-xs font-bold bg-blue-600 text-white shadow-sm';
+
+                nextTierTipEl.classList.remove('hidden');
+                nextTierTextEl.innerHTML = `再待 <strong class="font-mono">${minsToNextTier}</strong> 分鐘（至 <strong class="font-mono">${nextTierTime}</strong>）即可多算 0.5 小時（累計 <strong>${nextTierHours} 小時</strong>）！`;
+            }
+        }
+
+        /**
+         * 分頁（2）核心計算邏輯：已知上班時間與預計加班時數 -> 推算最早下班時間
+         */
+        function calculateTab2() {
+            const startStr = document.getElementById('t2-start').value;
+            if (!startStr) return;
+
+            const rawStartMin = timeStrToMinutes(startStr);
+            const startEval = evaluateStartTime(rawStartMin);
+            renderFlexNotice('t2-flex-notice', startEval);
+
+            const effectiveStart = startEval.effectiveStartMin;
+            const normalEndMin = effectiveStart + RULES.WORK_DURATION_MIN;
+
+            document.getElementById('t2-detail-start').innerText = minutesToTimeStr(effectiveStart);
+            document.getElementById('t2-detail-normal-end').innerText = minutesToTimeStr(normalEndMin);
+
+            const mealRowEl = document.getElementById('t2-detail-meal-row');
+            const otRowEl = document.getElementById('t2-detail-ot-row');
+            const resultTimeEl = document.getElementById('t2-result-time');
+            const resultDescEl = document.getElementById('t2-result-desc');
+            const nextDayTagEl = document.getElementById('t2-next-day-tag');
+
+            let finalLeaveMin;
+
+            if (selectedTargetOtHours === 0) {
+                // 不加班：正常下班，無需扣除晚間用餐 20 分鐘
+                finalLeaveMin = normalEndMin;
+                mealRowEl.classList.add('hidden');
+                otRowEl.classList.add('hidden');
+                resultDescEl.innerText = '正常下班（含午休 9 小時 15 分，無需扣除晚間用餐）';
+            } else {
+                // 有加班：需加上 20 分鐘用餐 + 加班分鐘數
+                const otStartMin = normalEndMin + RULES.DINNER_BREAK_MIN;
+                const otDurationMin = selectedTargetOtHours * 60;
+                finalLeaveMin = otStartMin + otDurationMin;
+
+                mealRowEl.classList.remove('hidden');
+                otRowEl.classList.remove('hidden');
+
+                document.getElementById('t2-detail-meal-range').innerText = `${minutesToTimeStr(normalEndMin)} ~ ${minutesToTimeStr(otStartMin)}`;
+                document.getElementById('t2-detail-ot-label').innerText = `(+${selectedTargetOtHours.toFixed(1)} 小時)`;
+                document.getElementById('t2-detail-ot-range').innerText = `${minutesToTimeStr(otStartMin)} ~ ${minutesToTimeStr(finalLeaveMin)}`;
+
+                resultDescEl.innerText = `含正常工時 9h15m + 晚間用餐 20m + 加班 ${selectedTargetOtHours.toFixed(1)}h`;
+            }
+
+            currentCalculatedLeaveTime = minutesToTimeStr(finalLeaveMin);
+            resultTimeEl.innerText = currentCalculatedLeaveTime;
+
+            if (finalLeaveMin >= 1440) {
+                nextDayTagEl.classList.remove('hidden');
+            } else {
+                nextDayTagEl.classList.add('hidden');
+            }
+        }
+
+        /**
+         * 分頁切換控制
+         */
+        function switchTab(tabIndex) {
+            const btn1 = document.getElementById('tab-btn-1');
+            const btn2 = document.getElementById('tab-btn-2');
+            const panel1 = document.getElementById('tab-panel-1');
+            const panel2 = document.getElementById('tab-panel-2');
+
+            const activeClasses = ['bg-white', 'dark:bg-slate-800', 'text-blue-600', 'dark:text-blue-400', 'shadow-sm', 'font-bold'];
+            const inactiveClasses = ['text-slate-600', 'dark:text-slate-400', 'hover:text-slate-900', 'dark:hover:text-slate-200', 'font-medium'];
+
+            if (tabIndex === 1) {
+                panel1.classList.remove('hidden');
+                panel2.classList.add('hidden');
+                btn1.classList.add(...activeClasses);
+                btn1.classList.remove(...inactiveClasses);
+                btn2.classList.remove(...activeClasses);
+                btn2.classList.add(...inactiveClasses);
+                calculateTab1();
+            } else {
+                panel2.classList.remove('hidden');
+                panel1.classList.add('hidden');
+                btn2.classList.add(...activeClasses);
+                btn2.classList.remove(...inactiveClasses);
+                btn1.classList.remove(...activeClasses);
+                btn1.classList.add(...inactiveClasses);
+                calculateTab2();
+            }
+        }
+
+        /**
+         * 快捷設定上班時間
+         */
+        function setStartTime(inputId, timeVal) {
+            const input = document.getElementById(inputId);
+            input.value = timeVal;
+            if (inputId === 't1-start') calculateTab1();
+            if (inputId === 't2-start') calculateTab2();
+        }
+
+        /**
+         * 帶入系統現在時間
+         */
+        function setNowTime(inputId) {
+            const now = new Date();
+            const hh = String(now.getHours()).padStart(2, '0');
+            const mm = String(now.getMinutes()).padStart(2, '0');
+            const input = document.getElementById(inputId);
+            input.value = `${hh}:${mm}`;
+            calculateTab1();
+            showToast(`已帶入目前時間 ${hh}:${mm}`);
+        }
+
+        /**
+         * 複製推算的下班時間 (使用 execCommand 相容 iFrame)
+         */
+        function copyLeaveTime() {
+            const startStr = document.getElementById('t2-start').value;
+            const textToCopy = selectedTargetOtHours === 0
+                ? `${startStr} 上班，正常下班時間為 ${currentCalculatedLeaveTime}`
+                : `${startStr} 上班，加班 ${selectedTargetOtHours.toFixed(1)} 小時，最早 ${currentCalculatedLeaveTime} 可下班`;
+
+            const textArea = document.createElement('textarea');
+            textArea.value = textToCopy;
+            document.body.appendChild(textArea);
+            textArea.select();
+            try {
+                document.execCommand('copy');
+                showToast(`已複製：${currentCalculatedLeaveTime}`);
+            } catch (err) {
+                showToast('複製失敗，請手動選取');
+            }
+            document.body.removeChild(textArea);
+        }
+
+        /**
+         * 顯示輕量提示訊息
+         */
+        let toastTimer;
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-msg').innerText = msg;
+            toast.classList.remove('opacity-0', '-translate-y-2');
+            toast.classList.add('opacity-100', 'translate-y-0');
+
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.remove('opacity-100', 'translate-y-0');
+                toast.classList.add('opacity-0', '-translate-y-2');
+            }, 2200);
+        }
+
+        /**
+         * 初始化事件監聽與深淺色主題
+         */
+        window.addEventListener('DOMContentLoaded', () => {
+            // 綁定輸入框即時監聽
+            document.getElementById('t1-start').addEventListener('input', calculateTab1);
+            document.getElementById('t1-end').addEventListener('input', calculateTab1);
+            document.getElementById('t2-start').addEventListener('input', calculateTab2);
+
+            // 綁定分頁2加班時數按鈕選擇
+            const otBtns = document.querySelectorAll('.ot-option-btn');
+            otBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    selectedTargetOtHours = parseFloat(btn.dataset.ot);
+
+                    // 更新按鈕選取視覺樣式
+                    otBtns.forEach(b => {
+                        b.className = 'ot-option-btn p-3 rounded-2xl border text-left transition-all border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 hover:border-blue-400';
+                        b.children[0].className = 'font-mono font-bold text-base text-slate-800 dark:text-slate-100';
+                        b.children[1].className = 'text-xs text-slate-500 dark:text-slate-400';
+                    });
+
+                    btn.className = 'ot-option-btn p-3 rounded-2xl border-2 text-left transition-all border-blue-600 bg-blue-50/80 dark:bg-blue-900/30';
+                    btn.children[0].className = 'font-mono font-bold text-base text-blue-700 dark:text-blue-300';
+                    btn.children[1].className = 'text-xs text-blue-600/80 dark:text-blue-400';
+
+                    calculateTab2();
+                });
+            });
+
+            // 深淺色模式切換
+            const themeToggle = document.getElementById('theme-toggle');
+            const themeIcon = document.getElementById('theme-icon');
+            const isDark = localStorage.getItem('flex_calc_theme') === 'dark' ||
+                (!('flex_calc_theme' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches);
+
+            if (isDark) {
+                document.documentElement.classList.add('dark');
+                themeIcon.classList.replace('fa-moon', 'fa-sun');
+            }
+
+            themeToggle.addEventListener('click', () => {
+                document.documentElement.classList.toggle('dark');
+                const nowDark = document.documentElement.classList.contains('dark');
+                localStorage.setItem('flex_calc_theme', nowDark ? 'dark' : 'light');
+                if (nowDark) {
+                    themeIcon.classList.replace('fa-moon', 'fa-sun');
+                } else {
+                    themeIcon.classList.replace('fa-sun', 'fa-moon');
+                }
+            });
+
+            // 初始執行計算
+            calculateTab1();
+            calculateTab2();
+        });
+    </script>
+</body>
+</html>
