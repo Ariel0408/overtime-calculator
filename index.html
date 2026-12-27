@@ -374,7 +374,7 @@
             return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
         }
 
-        // 後台計算起算時間：超過 08:30 視為遲到，需申請補休並以 08:00 起算
+        // 後台計算起算時間：超過 08:30 視為遲到，可使用補休請假並以 08:00 起算
         function evaluateStartTime(rawStartMin) {
             if (rawStartMin < RULES.FLEX_START_MIN) {
                 return {
@@ -387,7 +387,7 @@
                 return {
                     effectiveStartMin: RULES.LATE_BASE_MIN,
                     status: 'late',
-                    message: '遲到需申請補休，上班時間以 08:00 開始計算。'
+                    message: '遲到可使用補休請假，上班時間以 08:00 開始計算。'
                 };
             }
             return {
