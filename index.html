@@ -270,7 +270,6 @@
                             已包含正常工時 與晚間用餐 20m
                         </p>
                     </div>
-
                 </div>
 
                 <!-- 時間軸拆解明細 -->
@@ -348,34 +347,26 @@
     </main>
 
     <script>
-        /**
-- 核心業務常數定義
-         */
         const RULES = {
-            FLEX_START_MIN: 7 * 60 + 30,   // 07:30 -> 450 分鐘
-            FLEX_END_MIN: 8 * 60 + 30,     // 08:30 -> 510 分鐘
-            WORK_DURATION_MIN: 9 * 60 + 15,// 9小時15分 -> 555 分鐘
-            DINNER_BREAK_MIN: 20,          // 晚間用餐 20 分鐘
-            OT_MIN_THRESHOLD: 120,         // 加班起跳門檻 2.0 小時 (120 分鐘)
-            OT_STEP_MIN: 30,               // 加班計算單位 0.5 小時 (30 分鐘)
-            OT_MAX_CAP: 240                // 加班單日上限 4.0 小時 (240 分鐘)
+            FLEX_START_MIN: 7 * 60 + 30,     // 07:30 -> 450 分鐘
+            FLEX_END_MIN: 8 * 60 + 30,       // 08:30 -> 510 分鐘
+            LATE_BASE_MIN: 8 * 60,           // 08:31 起算基準 08:00 -> 480 分鐘
+            WORK_DURATION_MIN: 9 * 60 + 15,  // 9小時15分 -> 555 分鐘
+            DINNER_BREAK_MIN: 20,            // 晚間用餐 20 分鐘
+            OT_MIN_THRESHOLD: 120,           // 加班起跳門檻 2.0 小時 (120 分鐘)
+            OT_STEP_MIN: 30,                 // 加班計算單位 0.5 小時 (30 分鐘)
+            OT_MAX_CAP: 240                  // 加班單日上限 4.0 小時 (240 分鐘)
         };
 
-        let selectedTargetOtHours = 2; // 分頁2預設選擇 2.0 小時
+        let selectedTargetOtHours = 2;
         let currentCalculatedLeaveTime = '19:05';
 
-        /**
-- 工具函式：HH:MM 字串轉為當日總分鐘數
-         */
         function timeStrToMinutes(timeStr) {
             if (!timeStr) return 0;
             const [h, m] = timeStr.split(':').map(Number);
             return h * 60 + m;
         }
 
-        /**
-- 工具函式：總分鐘數轉為 HH:MM 字串 (支援超過 24 小時自動取餘數)
-         */
         function minutesToTimeStr(totalMinutes) {
             const normalized = ((totalMinutes % 1440) + 1440) % 1440;
             const h = Math.floor(normalized / 60);
@@ -383,9 +374,7 @@
             return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
         }
 
-        /**
-- 檢查彈性上班時間狀態並回傳有效起算分鐘數與提示訊息
-         */
+        // 後台計算起算時間：超過 08:30 視為遲到，需申請補休並以 08:00 起算
         function evaluateStartTime(rawStartMin) {
             if (rawStartMin < RULES.FLEX_START_MIN) {
                 return {
@@ -393,11 +382,12 @@
                     status: 'early',
                     message: `您輸入 ${minutesToTimeStr(rawStartMin)}（早於 07:30 彈性區間），依規定統一以 07:30 起算正常下班時間。`
                 };
-            } else if (rawStartMin > RULES.FLEX_END_MIN) {
+            }
+            if (rawStartMin > RULES.FLEX_END_MIN) {
                 return {
-                    effectiveStartMin: rawStartMin,
+                    effectiveStartMin: RULES.LATE_BASE_MIN,
                     status: 'late',
-                    message: `您輸入 ${minutesToTimeStr(rawStartMin)}（晚於 08:30 彈性區間，可能涉及遲到或請假），仍按 +9小時15分 推算。`
+                    message: '遲到需申請補休，上班時間以 08:00 開始計算。'
                 };
             }
             return {
@@ -407,9 +397,6 @@
             };
         }
 
-        /**
-- 更新彈性上班時間提示框 UI
-         */
         function renderFlexNotice(elementId, evalResult) {
             const el = document.getElementById(elementId);
             if (evalResult.status === 'normal') {
@@ -426,9 +413,6 @@
             }
         }
 
-        /**
-- 分頁（1）核心計算邏輯：已知上下班時間 -> 計算加班時數
-         */
         function calculateTab1() {
             const startStr = document.getElementById('t1-start').value;
             const endStr = document.getElementById('t1-end').value;
@@ -437,7 +421,6 @@
             const rawStartMin = timeStrToMinutes(startStr);
             let rawEndMin = timeStrToMinutes(endStr);
 
-            // 若下班時間小於上班時間，視為跨午夜 (加 24 小時)
             if (rawEndMin < rawStartMin) {
                 rawEndMin += 1440;
             }
@@ -449,7 +432,6 @@
             const normalEndMin = effectiveStart + RULES.WORK_DURATION_MIN;
             const otStartAfterMealMin = normalEndMin + RULES.DINNER_BREAK_MIN;
 
-            // 更新時間軸前兩項
             document.getElementById('t1-detail-start').innerText = minutesToTimeStr(effectiveStart);
             document.getElementById('t1-detail-normal-end').innerText = minutesToTimeStr(normalEndMin);
             document.getElementById('t1-detail-meal-range').innerText = `${minutesToTimeStr(normalEndMin)} ~ ${minutesToTimeStr(otStartAfterMealMin)}`;
@@ -462,7 +444,6 @@
             const mealRowEl = document.getElementById('t1-detail-meal-row');
             const otMinsEl = document.getElementById('t1-detail-ot-mins');
 
-            // 狀況 A：尚未達到正常下班時間
             if (rawEndMin <= normalEndMin) {
                 const diff = normalEndMin - rawEndMin;
                 resultHoursEl.innerText = '0 小時';
@@ -477,7 +458,6 @@
 
             mealRowEl.classList.remove('opacity-40');
 
-            // 狀況 B：超過正常下班時間，但還在 20 分鐘晚間用餐時間內
             if (rawEndMin <= otStartAfterMealMin) {
                 const stayAfterNormal = rawEndMin - normalEndMin;
                 resultHoursEl.innerText = '0 小時';
@@ -485,8 +465,7 @@
                 badgeEl.innerText = '未達門檻';
                 badgeEl.className = 'self-start sm:self-center px-3.5 py-1.5 rounded-full text-xs font-bold bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300';
                 otMinsEl.innerText = '0 分鐘 (用餐時間不計)';
-                
-                // 提示距離 2 小時起跳還差幾分鐘
+
                 const minNeededFor2H = (otStartAfterMealMin + RULES.OT_MIN_THRESHOLD) - rawEndMin;
                 const target2HTime = minutesToTimeStr(otStartAfterMealMin + RULES.OT_MIN_THRESHOLD);
                 nextTierTipEl.classList.remove('hidden');
@@ -494,11 +473,9 @@
                 return;
             }
 
-            // 狀況 C：已扣除 20 分鐘用餐，計算實際可用加班分鐘數
             const actualOtMins = rawEndMin - otStartAfterMealMin;
             otMinsEl.innerText = `${actualOtMins} 分鐘 (${minutesToTimeStr(otStartAfterMealMin)} ~ ${minutesToTimeStr(rawEndMin)})`;
 
-            // 未滿 2 小時 (120 分鐘)
             if (actualOtMins < RULES.OT_MIN_THRESHOLD) {
                 const shortMins = RULES.OT_MIN_THRESHOLD - actualOtMins;
                 const target2HTime = minutesToTimeStr(otStartAfterMealMin + RULES.OT_MIN_THRESHOLD);
@@ -506,13 +483,12 @@
                 resultSubEl.innerText = `實際加班 ${actualOtMins} 分鐘，未達 2 小時（120 分鐘）起跳門檻`;
                 badgeEl.innerText = '未達 2 小時門檻';
                 badgeEl.className = 'self-start sm:self-center px-3.5 py-1.5 rounded-full text-xs font-bold bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300';
-                
+
                 nextTierTipEl.classList.remove('hidden');
                 nextTierTextEl.innerHTML = `再待 <strong class="font-mono">${shortMins}</strong> 分鐘（至 <strong class="font-mono">${target2HTime}</strong>）即可達到 <strong>2.0 小時</strong> 加班門檻！`;
                 return;
             }
 
-            // 已達 2 小時門檻：計算無條件捨去至 30 分鐘單位，並套用 4 小時上限
             const cappedOtMins = Math.min(actualOtMins, RULES.OT_MAX_CAP);
             const halfHourUnits = Math.floor(cappedOtMins / RULES.OT_STEP_MIN);
             const recognizedHours = (halfHourUnits * 0.5).toFixed(1);
@@ -521,7 +497,7 @@
 
             if (actualOtMins >= RULES.OT_MAX_CAP) {
                 const extraMins = actualOtMins - RULES.OT_MAX_CAP;
-                resultSubEl.innerText = extraMins > 0 
+                resultSubEl.innerText = extraMins > 0
                     ? `實計加班 ${actualOtMins} 分鐘，已達單日上限 4.0 小時（超出 ${extraMins} 分鐘不計）`
                     : `實計加班 240 分鐘，已達單日加班最高上限`;
                 badgeEl.innerText = '已達單日上限';
@@ -536,7 +512,7 @@
                 resultSubEl.innerText = remainderMins === 0
                     ? `實計加班 ${actualOtMins} 分鐘，完整採計 ${recognizedHours} 小時`
                     : `實計加班 ${actualOtMins} 分鐘，依半小時單位採計 ${recognizedHours} 小時（餘 ${remainderMins} 分捨去）`;
-                
+
                 badgeEl.innerText = '符合加班資格';
                 badgeEl.className = 'self-start sm:self-center px-3.5 py-1.5 rounded-full text-xs font-bold bg-blue-600 text-white shadow-sm';
 
@@ -545,9 +521,6 @@
             }
         }
 
-        /**
-- 分頁（2）核心計算邏輯：已知上班時間與預計加班時數 -> 推算最早下班時間
-         */
         function calculateTab2() {
             const startStr = document.getElementById('t2-start').value;
             if (!startStr) return;
@@ -571,13 +544,11 @@
             let finalLeaveMin;
 
             if (selectedTargetOtHours === 0) {
-                // 不加班：正常下班，無需扣除晚間用餐 20 分鐘
                 finalLeaveMin = normalEndMin;
                 mealRowEl.classList.add('hidden');
                 otRowEl.classList.add('hidden');
                 resultDescEl.innerText = '正常下班（含午休 9 小時 15 分，無需扣除晚間用餐）';
             } else {
-                // 有加班：需加上 20 分鐘用餐 + 加班分鐘數
                 const otStartMin = normalEndMin + RULES.DINNER_BREAK_MIN;
                 const otDurationMin = selectedTargetOtHours * 60;
                 finalLeaveMin = otStartMin + otDurationMin;
@@ -602,9 +573,6 @@
             }
         }
 
-        /**
-- 分頁切換控制
-         */
         function switchTab(tabIndex) {
             const btn1 = document.getElementById('tab-btn-1');
             const btn2 = document.getElementById('tab-btn-2');
@@ -633,9 +601,6 @@
             }
         }
 
-        /**
-- 快捷設定上班時間
-         */
         function setStartTime(inputId, timeVal) {
             const input = document.getElementById(inputId);
             input.value = timeVal;
@@ -643,9 +608,6 @@
             if (inputId === 't2-start') calculateTab2();
         }
 
-        /**
-- 帶入系統現在時間
-         */
         function setNowTime(inputId) {
             const now = new Date();
             const hh = String(now.getHours()).padStart(2, '0');
@@ -656,31 +618,6 @@
             showToast(`已帶入目前時間 ${hh}:${mm}`);
         }
 
-        /**
-- 複製推算的下班時間 (使用 execCommand 相容 iFrame)
-         */
-        function copyLeaveTime() {
-            const startStr = document.getElementById('t2-start').value;
-            const textToCopy = selectedTargetOtHours === 0
-                ? `${startStr} 上班，正常下班時間為 ${currentCalculatedLeaveTime}`
-                : `${startStr} 上班，加班 ${selectedTargetOtHours.toFixed(1)} 小時，最早 ${currentCalculatedLeaveTime} 可下班`;
-
-            const textArea = document.createElement('textarea');
-            textArea.value = textToCopy;
-            document.body.appendChild(textArea);
-            textArea.select();
-            try {
-                document.execCommand('copy');
-                showToast(`已複製：${currentCalculatedLeaveTime}`);
-            } catch (err) {
-                showToast('複製失敗，請手動選取');
-            }
-            document.body.removeChild(textArea);
-        }
-
-        /**
-- 顯示輕量提示訊息
-         */
         let toastTimer;
         function showToast(msg) {
             const toast = document.getElementById('toast');
@@ -695,22 +632,16 @@
             }, 2200);
         }
 
-        /**
-- 初始化事件監聽與深淺色主題
-         */
         window.addEventListener('DOMContentLoaded', () => {
-            // 綁定輸入框即時監聽
             document.getElementById('t1-start').addEventListener('input', calculateTab1);
             document.getElementById('t1-end').addEventListener('input', calculateTab1);
             document.getElementById('t2-start').addEventListener('input', calculateTab2);
 
-            // 綁定分頁2加班時數按鈕選擇
             const otBtns = document.querySelectorAll('.ot-option-btn');
             otBtns.forEach(btn => {
                 btn.addEventListener('click', () => {
                     selectedTargetOtHours = parseFloat(btn.dataset.ot);
 
-                    // 更新按鈕選取視覺樣式
                     otBtns.forEach(b => {
                         b.className = 'ot-option-btn p-3 rounded-2xl border text-left transition-all border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 hover:border-blue-400';
                         b.children[0].className = 'font-mono font-bold text-base text-slate-800 dark:text-slate-100';
@@ -725,7 +656,6 @@
                 });
             });
 
-            // 深淺色模式切換
             const themeToggle = document.getElementById('theme-toggle');
             const themeIcon = document.getElementById('theme-icon');
             const isDark = localStorage.getItem('flex_calc_theme') === 'dark' ||
@@ -747,7 +677,6 @@
                 }
             });
 
-            // 初始執行計算
             calculateTab1();
             calculateTab2();
         });
